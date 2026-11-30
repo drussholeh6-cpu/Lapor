@@ -115,3 +115,23 @@ test('sends the configured key only to Gemini and returns its text response', as
   assert.equal(providerRequest.contents[0].parts[0].text, 'Bagaimana membuat aduan?');
   assert.equal(JSON.stringify(result).includes('test-gemini-key'), false);
 });
+
+test('uses the supported default model when no model is configured', async () => {
+  delete process.env.GEMINI_MODEL;
+  let providerPath;
+  providerFetch = async (input) => {
+    providerPath = new URL(input).pathname;
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'Jawaban.' }] } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const response = await originalFetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Tanya layanan.' }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(providerPath.endsWith('/gemini-4-hydrogen:generateContent'), true);
+});

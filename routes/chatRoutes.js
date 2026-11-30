@@ -42,7 +42,7 @@ router.post('/', minuteLimiter, hourlyLimiter, asyncHandler(async (req, res) => 
     throw new AppError('Asisten AI belum dikonfigurasi.', { status: 503, code: 'CHAT_UNAVAILABLE' });
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
   const endpoint = new URL(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
   );
