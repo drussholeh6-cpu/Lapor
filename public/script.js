@@ -190,9 +190,9 @@ function lookupAddressForPoint(latitude, longitude) {
 /* ─── Theme ─── */
 function themePreference() {
   try {
-    return localStorage.getItem(THEME_KEY) || 'system';
+    return localStorage.getItem(THEME_KEY) || 'dark';
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 
@@ -211,7 +211,7 @@ function applyTheme(preference) {
 
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#07130e' : '#f4f1e8');
+    ?.setAttribute('content', theme === 'dark' ? '#050c08' : '#eef3e8');
 
   applyMapTheme();
 }
@@ -1729,16 +1729,17 @@ async function compressImage(file) {
   if (file.size > 10 * 1024 * 1024) throw new Error('Ukuran foto maksimal 10 MB sebelum dikompres.');
 
   let imageFile = file;
-  if (isHeic) {
-    if (typeof window.heic2any !== 'function') {
-      throw new Error('Konverter HEIC belum siap. Muat ulang halaman atau pilih foto JPG/PNG.');
+  if (isHeic && typeof window.heic2any === 'function') {
+    // Pustaka konversi hanya aktif bila operator sengaja mengizinkannya di CSP (butuh 'unsafe-eval').
+    try {
+      const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+      const convertedBlob = Array.isArray(converted) ? converted[0] : converted;
+      if (convertedBlob instanceof Blob) {
+        imageFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: 'image/jpeg' });
+      }
+    } catch {
+      /* Lanjut memakai dekoder bawaan browser. */
     }
-    const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-    const convertedBlob = Array.isArray(converted) ? converted[0] : converted;
-    if (!(convertedBlob instanceof Blob)) throw new Error('Foto HEIC gagal dikonversi.');
-    imageFile = new File([convertedBlob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), {
-      type: 'image/jpeg',
-    });
   }
 
   const source = await new Promise((resolve, reject) => {
@@ -1751,7 +1752,7 @@ async function compressImage(file) {
   const image = await new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Foto gagal diproses.'));
+    img.onerror = () => reject(new Error(isHeic ? 'Browser ini belum bisa membaca foto HEIC. Gunakan Safari atau pilih foto JPG/PNG.' : 'Foto gagal diproses.'));
     img.src = source;
   });
 

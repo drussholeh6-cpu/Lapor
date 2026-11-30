@@ -3,11 +3,14 @@
    Offline caching, fast loading & background sync resilience
    ══════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = 'pantaukota-v8';
+const CACHE_NAME = 'pantaukota-v9';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
+  '/glass.css',
+  '/theme-init.js',
+  '/chat.js',
   '/script.js',
   '/manifest.webmanifest',
   '/icons/logo.png',
@@ -21,9 +24,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('[SW] Pre-caching partial fail:', err);
-      });
+      return cache.addAll(PRECACHE_ASSETS);
     }).then(() => self.skipWaiting())
   );
 });
@@ -46,41 +47,33 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Skip non-GET requests (mutations like POST, PATCH, DELETE should always go to network)
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
-  // API Requests: Network First, fallback to cache
+  // API responses are marked no-store by the server and may contain private data.
   if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
     return;
   }
 
   // Static Assets: Stale-While-Revalidate
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      const fetchPromise = fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
+  const updatePromise = fetch(request).then((networkResponse) => {
+    if (networkResponse && networkResponse.status === 200) {
+      return caches.open(CACHE_NAME)
+        .then((cache) => cache.put(request, networkResponse.clone()))
+        .then(() => networkResponse)
+        .catch((error) => {
+          console.warn('[SW] Static cache update failed:', error);
           return networkResponse;
-        })
-        .catch(() => cachedResponse);
+        });
+    }
+    return networkResponse;
+  });
 
-      return cachedResponse || fetchPromise;
-    })
+  event.waitUntil(updatePromise.then(() => undefined, () => undefined));
+  event.respondWith(
+    caches.match(request).then((cachedResponse) => (
+      cachedResponse || updatePromise.catch(() => caches.match(request))
+    ))
   );
 });

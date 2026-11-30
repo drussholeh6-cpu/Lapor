@@ -23,6 +23,12 @@ Lacak Aduan adalah aplikasi web pengaduan publik untuk Kota Lowokwaru. Warga dap
 - Menerima notifikasi dashboard saat aduan baru masuk; daftar aduan diperiksa tiap 15 detik dan saat dashboard kembali aktif.
 - Admin dapat mengelola akun petugas dan menghapus aduan.
 
+## Tampilan & Asisten AI
+
+- **Tema Glass Modern** (`public/glass.css`): lapisan kaca di atas `style.css`, palet lumut + lime, mode gelap (default) dan terang. Untuk latar foto sendiri, taruh gambar di `public/img/bg.jpg` lalu tambahkan `:root { --hero-photo: url(/img/bg.jpg); }`.
+- **Asisten AI (Google Gemini)**: widget chat di pojok kanan bawah. Browser hanya memanggil `POST /api/chat`; kunci `GEMINI_API_KEY` **hanya ada di server**. Aktifkan dengan mengisi `GEMINI_API_KEY` (dan opsional `GEMINI_MODEL`) di environment. Tanpa kunci, widget tetap tampil dengan pesan bahwa asisten belum aktif.
+- Batas default chat: 6 pesan/menit dan 60 pesan/jam per IP pada setiap proses backend, maksimal 600 karakter per pesan. Pada deployment multi-instance, batas ini tidak dibagi secara global.
+
 ## Alur status
 
 Alur penanganan terdiri dari aduan diterima, diverifikasi, diproses, lalu selesai atau ditolak. Status dan catatan publik dapat dilihat warga saat melacak. Catatan internal hanya tersedia bagi petugas. Penolakan harus disertai alasan.
@@ -106,6 +112,8 @@ Semua endpoint backend diawali `/api`. Endpoint yang memerlukan sesi memakai aut
 | `GET` | `/api/complaints` | Daftar aduan untuk papan publik |
 | `GET` | `/api/complaints/:code` | Detail publik aduan berdasarkan nomor |
 | `GET` | `/api/challenge` | Tantangan matematika anti-bot |
+| `GET` | `/api/chat/status` | Apakah asisten AI aktif |
+| `POST` | `/api/chat` | Tanya asisten AI (Gemini) |
 
 ### Pengiriman dan interaksi warga
 
@@ -156,3 +164,11 @@ Konfigurasi `vercel.json` mengarahkan request ke server Node.js. Atur variabel e
 ## Privasi
 
 Informasi identitas pelapor tidak ditampilkan pada papan publik maupun statistik publik. Statistik wilayah menggunakan area agregat, bukan alamat pelapor. Catatan internal dan bukti internal hanya ditujukan untuk petugas.
+
+## Keamanan
+
+- Content-Security-Policy ketat (tanpa script inline, `object-src 'none'`, `frame-ancestors 'none'`), HSTS di production, Permissions-Policy.
+- Respons 5xx tidak membocorkan pesan internal; `/api/health` tidak menampilkan detail error database.
+- Service worker melewatkan seluruh request `/api/*`; respons API bertanda `no-store` tidak disimpan ke cache perangkat.
+- Chat AI: kunci hanya di server, input disanitasi dan dibatasi, instruksi sistem membatasi topik, balasan dirender dengan `textContent` (anti-XSS), error upstream tidak diteruskan ke klien.
+- **Jangan pernah commit** `.env` atau `serviceAccountKey.json`. Jika sempat terunggah/terkirim ke pihak lain, putar (rotate) semua kuncinya.

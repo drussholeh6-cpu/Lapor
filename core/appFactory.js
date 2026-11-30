@@ -26,15 +26,17 @@ function createApp(options = {}) {
         .limit(1);
 
       if (error) {
+        console.error('[health] database error:', error.message);
         dbStatus = 'error';
-        dbMessage = error.message;
+        dbMessage = 'Database tidak dapat dijangkau';
       } else {
         dbStatus = 'ok';
         dbMessage = 'Supabase connection successful';
       }
     } catch (error) {
+      console.error('[health] database error:', error.message);
       dbStatus = 'error';
-      dbMessage = error.message;
+      dbMessage = 'Database tidak dapat dijangkau';
     }
 
     res.json({
