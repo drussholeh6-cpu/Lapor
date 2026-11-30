@@ -1,11 +1,13 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
+const { setTimeout: delay } = require('node:timers/promises');
 const { AppError } = require('../core/errors');
 const { asyncHandler } = require('../middleware/staffAuth');
 
 const router = express.Router();
 const MAX_MESSAGE_LENGTH = 600;
 const REQUEST_TIMEOUT_MS = 25_000;
+const MAX_PROVIDER_RETRIES = 2;
 
 const minuteLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -49,13 +51,14 @@ router.post('/', minuteLimiter, hourlyLimiter, asyncHandler(async (req, res) => 
 
   let response;
   try {
-    response = await fetch(endpoint, {
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const requestOptions = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal,
       body: JSON.stringify({
         systemInstruction: {
           parts: [{
@@ -65,7 +68,18 @@ router.post('/', minuteLimiter, hourlyLimiter, asyncHandler(async (req, res) => 
         contents: [{ role: 'user', parts: [{ text: message }] }],
         generationConfig: { maxOutputTokens: 300, temperature: 0.4 },
       }),
-    });
+    };
+
+    for (let attempt = 0; ; attempt += 1) {
+      response = await fetch(endpoint, requestOptions);
+      if (response.status !== 503 || attempt === MAX_PROVIDER_RETRIES) break;
+
+      const backoffMs = 1000 * (2 ** attempt);
+      const jitterMs = Math.floor(Math.random() * 250);
+      await response.body?.cancel();
+      console.warn(`[chat] Gemini returned 503; retrying (${attempt + 1}/${MAX_PROVIDER_RETRIES})`);
+      await delay(backoffMs + jitterMs, undefined, { signal });
+    }
   } catch (error) {
     const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
     console.error(`[chat] Gemini request failed: ${timedOut ? 'timeout' : 'network error'}`);

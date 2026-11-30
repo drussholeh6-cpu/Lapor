@@ -135,3 +135,24 @@ test('uses the supported default model when no model is configured', async () =>
   assert.equal(response.status, 200);
   assert.equal(providerPath.endsWith('/gemini-4-hydrogen:generateContent'), true);
 });
+
+test('retries a transient Gemini 503 and returns the recovered response', async () => {
+  let attempts = 0;
+  providerFetch = async () => {
+    attempts += 1;
+    if (attempts === 1) return new Response('Unavailable', { status: 503 });
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'Jawaban.' }] } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const response = await originalFetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Tanya layanan.' }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(attempts, 2);
+  assert.deepEqual(await response.json(), { reply: 'Jawaban.' });
+});
